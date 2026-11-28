@@ -16,6 +16,8 @@ is_system() {
   lower="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
   case "$lower" in
     *\\windows\\*|*/windows/*|*system32*|*syswow64*) return 0 ;;
+    # OpenGL 必须用 Windows 自带的（走显卡驱动）；即使 MSYS2 里装了 Mesa 也不能打包进主包
+    *opengl32.dll|*glu32.dll) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -57,6 +59,12 @@ case "$mode" in
     cp "$glut" "$dest/freeglut.dll"
     cp "$glut" "$dest/glut32.dll"
     collect_all
+    for gl in opengl32.dll OPENGL32.dll libgallium_wgl.dll; do
+      if [ -f "$dest/$gl" ]; then
+        echo "ERROR: $gl must not be in the main package (system OpenGL is required)" >&2
+        exit 1
+      fi
+    done
     ;;
   mesa)
     found=0

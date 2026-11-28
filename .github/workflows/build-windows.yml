@@ -57,7 +57,9 @@ jobs:
           cp "$(cygpath -u "$exe")" "pkg/$PKG/poker-endgame.exe"
           cp packaging/README.txt "pkg/$PKG/README.txt"
 
-      - name: Set up MSYS2 (freeglut, ntldd, mesa)
+      # 注意：Mesa 要等主包打完再装，否则 ntldd 会把 freeglut 依赖的 opengl32.dll
+      # 解析到 MSYS2 的 Mesa 上，把软件渲染器连同 LLVM 一起打进主包。
+      - name: Set up MSYS2 (freeglut, ntldd)
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
@@ -65,7 +67,6 @@ jobs:
           install: >-
             mingw-w64-x86_64-freeglut
             mingw-w64-x86_64-ntldd
-            mingw-w64-x86_64-mesa
 
       - name: Bundle runtime DLLs
         shell: msys2 {0}
@@ -105,7 +106,9 @@ jobs:
         id: mesa
         continue-on-error: true
         shell: msys2 {0}
-        run: bash packaging/bundle-dlls.sh mesa "pkg/mesa-opengl-fallback"
+        run: |
+          pacman -Sy --noconfirm --needed mingw-w64-x86_64-mesa
+          bash packaging/bundle-dlls.sh mesa "pkg/mesa-opengl-fallback"
 
       - name: Upload Mesa fallback artifact
         if: steps.mesa.outcome == 'success'

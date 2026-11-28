@@ -3,7 +3,7 @@ module Game.RulesSpec (spec) where
 import Control.Monad (filterM)
 import qualified Data.Set as Set
 import Test.Hspec
-import Test.QuickCheck
+import Test.QuickCheck hiding (classify)
 
 import Game.Puzzle (puzzleHuman)
 import Game.Rules

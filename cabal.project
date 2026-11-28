@@ -1,0 +1,6 @@
+packages: .
+
+tests: True
+
+-- gloss 默认使用 GLUT 后端：编译期不需要任何 C 库，
+-- 运行时动态加载 freeglut.dll（CI 会把它和依赖一起打包到 exe 旁边）。

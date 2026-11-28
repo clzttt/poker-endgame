@@ -1,0 +1,65 @@
+cabal-version:      3.0
+name:               poker-endgame
+version:            0.1.0.0
+synopsis:           A single-puzzle card endgame with an alpha-beta solver and a gloss GUI
+category:           Game
+license:            NONE
+build-type:         Simple
+extra-doc-files:    README.md
+
+common shared
+  default-language: Haskell2010
+  ghc-options:      -Wall -O2
+  build-depends:    base >=4.14 && <5
+
+-- 纯逻辑：规则、引擎、AI、布局。不依赖任何图形库，测试只链接这一部分。
+library
+  import:           shared
+  hs-source-dirs:   src
+  exposed-modules:
+    Game.Types
+    Game.CardSet
+    Game.Rules
+    Game.Engine
+    Game.AI
+    Game.Puzzle
+    GUI.Layout
+  build-depends:
+    , containers    >=0.6 && <0.8
+    , transformers  >=0.5 && <0.7
+
+executable poker-endgame
+  import:           shared
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  other-modules:
+    GUI.App
+    GUI.Draw
+  build-depends:
+    , poker-endgame
+    , containers
+    , gloss          >=1.13 && <1.14
+  ghc-options:      -rtsopts
+  if os(windows)
+    -- GUI 子系统：双击启动时不弹出黑色控制台窗口
+    ghc-options:    -optl-mwindows
+
+test-suite spec
+  import:             shared
+  type:               exitcode-stdio-1.0
+  hs-source-dirs:     test
+  main-is:            Spec.hs
+  other-modules:
+    Gen
+    Game.CardSetSpec
+    Game.RulesSpec
+    Game.EngineSpec
+    Game.AISpec
+    GUI.LayoutSpec
+  build-depends:
+    , poker-endgame
+    , containers
+    , hspec          >=2.7 && <3
+    , QuickCheck     >=2.14 && <3
+  build-tool-depends: hspec-discover:hspec-discover >=2.7 && <3
+  ghc-options:        -rtsopts

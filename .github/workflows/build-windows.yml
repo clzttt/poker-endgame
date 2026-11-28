@@ -1,0 +1,115 @@
+name: build-windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GHC_VERSION: '9.6.6'
+  PKG: poker-endgame-windows-x64
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash   # Git Bash：-eo pipefail，任何一条命令失败都会终止该步骤
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and cabal
+        id: setup
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.GHC_VERSION }}
+          cabal-version: 'latest'
+
+      - name: Resolve dependencies
+        run: |
+          cabal update
+          cabal build all --enable-tests --dry-run
+
+      - name: Cache cabal store
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.setup.outputs.cabal-store }}
+            dist-newstyle
+          key: ${{ runner.os }}-ghc-${{ env.GHC_VERSION }}-${{ hashFiles('dist-newstyle/cache/plan.json') }}
+          restore-keys: ${{ runner.os }}-ghc-${{ env.GHC_VERSION }}-
+
+      - name: Build dependencies
+        run: cabal build all --enable-tests --only-dependencies
+
+      - name: Run unit tests
+        run: cabal test all --enable-tests --test-show-details=direct
+
+      - name: Build executable
+        run: cabal build exe:poker-endgame
+
+      - name: Stage executable
+        run: |
+          mkdir -p "pkg/$PKG"
+          exe="$(cabal list-bin exe:poker-endgame | tail -n 1)"
+          echo "built: $exe"
+          cp "$(cygpath -u "$exe")" "pkg/$PKG/poker-endgame.exe"
+          cp packaging/README.txt "pkg/$PKG/README.txt"
+
+      - name: Set up MSYS2 (freeglut, ntldd, mesa)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-freeglut
+            mingw-w64-x86_64-ntldd
+            mingw-w64-x86_64-mesa
+
+      - name: Bundle runtime DLLs
+        shell: msys2 {0}
+        run: bash packaging/bundle-dlls.sh glut "pkg/poker-endgame-windows-x64"
+
+      - name: Smoke test (--self-test, solves and plays out the puzzle)
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "pkg/$env:PKG/poker-endgame.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru -NoNewWindow `
+                 -RedirectStandardOutput selftest-out.txt -RedirectStandardError selftest-err.txt
+          Get-Content selftest-out.txt
+          Get-Content selftest-err.txt
+          if ($p.ExitCode -ne 0) { throw "self-test failed with exit code $($p.ExitCode)" }
+
+      - name: Smoke test (GUI window stays up)
+        shell: pwsh
+        continue-on-error: true   # runner 可能没有可用的桌面 / OpenGL，失败不阻断打包
+        run: |
+          $exe = (Resolve-Path "pkg/$env:PKG/poker-endgame.exe").Path
+          $p = Start-Process -FilePath $exe -PassThru -WorkingDirectory (Split-Path $exe)
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { throw "GUI exited early with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "GUI process stayed alive for 10 seconds"
+
+      - name: Upload game artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: poker-endgame-windows-x64
+          path: pkg/poker-endgame-windows-x64/
+          if-no-files-found: error
+
+      # ---- 备用：Mesa 软件 OpenGL（仅在虚拟机里黑屏/闪退时使用）----
+
+      - name: Bundle Mesa (software OpenGL fallback)
+        id: mesa
+        continue-on-error: true
+        shell: msys2 {0}
+        run: bash packaging/bundle-dlls.sh mesa "pkg/mesa-opengl-fallback"
+
+      - name: Upload Mesa fallback artifact
+        if: steps.mesa.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mesa-opengl-fallback
+          path: pkg/mesa-opengl-fallback/
